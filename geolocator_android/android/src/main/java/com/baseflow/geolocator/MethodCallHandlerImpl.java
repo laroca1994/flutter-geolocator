@@ -327,6 +327,18 @@ class MethodCallHandlerImpl implements MethodChannel.MethodCallHandler {
     }
     @SuppressWarnings("unchecked")
     Map<String, Object> arguments = (Map<String, Object>) call.arguments;
+    if (arguments == null) {
+      // No config means "there is nothing to say any more": take the service out of the
+      // foreground and remove its notification.
+      //
+      // Cancelling the position stream does not reliably do this. `disposeListeners` only stops
+      // the service when `listenerCount == 1`, and a caller that re-subscribes — to keep watching
+      // the position without an ongoing notification — briefly has two, so the notification is
+      // left behind with nothing to say.
+      foregroundLocationService.disableBackgroundMode();
+      result.success(true);
+      return;
+    }
     ForegroundNotificationOptions options =
         ForegroundNotificationOptions.parseArguments(arguments);
     if (options == null) {

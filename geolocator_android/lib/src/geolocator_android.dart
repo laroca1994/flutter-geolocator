@@ -248,10 +248,14 @@ class GeolocatorAndroid extends GeolocatorPlatform {
   /// else: iOS shows a system indicator and has nothing to write on.
   ///
   /// Returns whether there was a foreground service to update.
+  /// Passing `null` removes the notification and takes the service out of the
+  /// foreground, which cancelling the position stream does not reliably do:
+  /// the service only stops when it has a single listener, and a caller that
+  /// re-subscribes to keep watching the position briefly has two.
   Future<bool> updateForegroundNotification(
-    ForegroundNotificationConfig config,
+    ForegroundNotificationConfig? config,
   ) async => _methodChannel
-      .invokeMethod<bool>('updateForegroundNotification', config.toJson())
+      .invokeMethod<bool>('updateForegroundNotification', config?.toJson())
       .then((value) => value ?? false);
 
   @override
