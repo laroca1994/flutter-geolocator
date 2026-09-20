@@ -309,8 +309,16 @@ class MethodCallHandlerImpl implements MethodChannel.MethodCallHandler {
    * calls {@code disableBackgroundMode}, so re-subscribing goes through {@code startForeground}
    * again — which Android 14 refuses from the background for a service of type {@code location}.
    *
-   * <p>Returns {@code false} when there is no foreground service to update, so the caller can tell
-   * "nothing happened" from "it was updated".
+   * <p>This goes through {@code enableBackgroundMode}, which already covers both cases: it promotes
+   * the service the first time — the caller has to be visible for that, same as always — and only
+   * updates the notification afterwards. One call, because the caller cannot tell the two apart:
+   * the stream may or may not have been opened with a config, depending on whether the trip was
+   * already known when the app started.
+   *
+   * <p>Returns {@code false} when there is no service bound, or when the platform refused to
+   * promote it — which is what Android 14 does from the background. Not an error: the caller is
+   * asking for the notification to say something, and it does not, and there is nothing it could
+   * do about it.
    */
   private void onUpdateForegroundNotification(MethodCall call, MethodChannel.Result result) {
     if (foregroundLocationService == null) {
@@ -325,7 +333,15 @@ class MethodCallHandlerImpl implements MethodChannel.MethodCallHandler {
       result.success(false);
       return;
     }
-    foregroundLocationService.changeNotificationOptions(options);
+    try {
+      foregroundLocationService.enableBackgroundMode(options);
+    } catch (SecurityException e) {
+      // Android 14 refuses to start a `location` foreground service unless the app is in an
+      // eligible state. Nothing to recover from: say it did not happen.
+      Log.e(TAG, "Could not update the ongoing notification", e);
+      result.success(false);
+      return;
+    }
     result.success(true);
   }
 
