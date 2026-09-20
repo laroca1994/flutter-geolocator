@@ -12,6 +12,7 @@ import androidx.annotation.VisibleForTesting;
 import com.baseflow.geolocator.errors.ErrorCodes;
 import com.baseflow.geolocator.errors.PermissionUndefinedException;
 import com.baseflow.geolocator.location.FlutterLocationServiceListener;
+import com.baseflow.geolocator.location.ForegroundNotificationOptions;
 import com.baseflow.geolocator.location.GeolocationManager;
 import com.baseflow.geolocator.location.LocationAccuracyStatus;
 import com.baseflow.geolocator.location.LocationAccuracyManager;
@@ -45,6 +46,14 @@ class MethodCallHandlerImpl implements MethodChannel.MethodCallHandler {
   @Nullable private Context context;
 
   @Nullable private Activity activity;
+
+  /**
+   * The running location service, when there is one.
+   *
+   * <p>Needed by {@code updateForegroundNotification}: the notification belongs to the service, and
+   * this handler is the only place a plain method call can reach it from.
+   */
+  @Nullable private GeolocatorLocationService foregroundLocationService;
 
   MethodCallHandlerImpl(
       PermissionManager permissionManager,
@@ -81,6 +90,9 @@ class MethodCallHandlerImpl implements MethodChannel.MethodCallHandler {
         break;
       case "cancelGetCurrentPosition":
         onCancelGetCurrentPosition(call, result);
+        break;
+      case "updateForegroundNotification":
+        onUpdateForegroundNotification(call, result);
         break;
       case "openAppSettings":
         boolean hasOpenedAppSettings = Utils.openAppSettings(this.context);
@@ -279,4 +291,42 @@ class MethodCallHandlerImpl implements MethodChannel.MethodCallHandler {
 
     result.success(null);
   }
+  public void setForegroundLocationService(
+      @Nullable GeolocatorLocationService foregroundLocationService) {
+    this.foregroundLocationService = foregroundLocationService;
+  }
+
+  /**
+   * Updates the text of the ongoing notification of a location service that is already running in
+   * the foreground, without restarting it.
+   *
+   * <p>The service can already do this — {@link
+   * GeolocatorLocationService#changeNotificationOptions} ends in {@code
+   * NotificationManagerCompat.notify}, which is an ordinary notification update — but until now
+   * there was no way to ask for it. The only path was passing a new {@code
+   * foregroundNotificationConfig} to {@code getPositionStream}, and that cannot work twice: the
+   * Dart side returns the cached stream and drops the new settings, and cancelling the stream
+   * calls {@code disableBackgroundMode}, so re-subscribing goes through {@code startForeground}
+   * again — which Android 14 refuses from the background for a service of type {@code location}.
+   *
+   * <p>Returns {@code false} when there is no foreground service to update, so the caller can tell
+   * "nothing happened" from "it was updated".
+   */
+  private void onUpdateForegroundNotification(MethodCall call, MethodChannel.Result result) {
+    if (foregroundLocationService == null) {
+      result.success(false);
+      return;
+    }
+    @SuppressWarnings("unchecked")
+    Map<String, Object> arguments = (Map<String, Object>) call.arguments;
+    ForegroundNotificationOptions options =
+        ForegroundNotificationOptions.parseArguments(arguments);
+    if (options == null) {
+      result.success(false);
+      return;
+    }
+    foregroundLocationService.changeNotificationOptions(options);
+    result.success(true);
+  }
+
 }

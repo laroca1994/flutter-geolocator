@@ -49,6 +49,12 @@ public class GeolocatorPlugin implements FlutterPlugin, ActivityAware {
             foregroundLocationService.setActivity(null);
             foregroundLocationService = null;
           }
+          if (methodCallHandler != null) {
+            methodCallHandler.setForegroundLocationService(null);
+          }
+          if (streamHandler != null) {
+            streamHandler.setForegroundLocationService(null);
+          }
         }
       };
   @Nullable private LocationServiceHandlerImpl locationServiceHandler;
@@ -164,6 +170,11 @@ public class GeolocatorPlugin implements FlutterPlugin, ActivityAware {
     foregroundLocationService.setGeolocationManager(geolocationManager);
     foregroundLocationService.flutterEngineConnected();
 
+    if (methodCallHandler != null) {
+      // The notification belongs to the service, and `updateForegroundNotification` is a plain
+      // method call, so this handler needs the same reference the stream handler already got.
+      methodCallHandler.setForegroundLocationService(service);
+    }
     if (streamHandler != null) {
       streamHandler.setForegroundLocationService(service);
     }

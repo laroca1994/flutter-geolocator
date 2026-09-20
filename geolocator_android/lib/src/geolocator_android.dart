@@ -229,6 +229,31 @@ class GeolocatorAndroid extends GeolocatorPlatform {
     }
   }
 
+  /// **Updates the ongoing notification of a running foreground service,
+  /// without restarting it.**
+  ///
+  /// Only does something while a position stream opened with a
+  /// [ForegroundNotificationConfig] is running; otherwise returns `false`.
+  ///
+  /// **Passing a new config to [getPositionStream] cannot do this.** The stream
+  /// is cached, so the new settings are dropped; and cancelling it tears the
+  /// foreground service down, after which Android 14 refuses to start a service
+  /// of type `location` again unless the app is visible — which it is not, when
+  /// the screen is off and the notification is the only thing being read.
+  ///
+  /// This asks the service to update the notification it already owns, which is
+  /// an ordinary notification update and has none of those restrictions.
+  ///
+  /// **It is not on [GeolocatorPlatform]** because it has no meaning anywhere
+  /// else: iOS shows a system indicator and has nothing to write on.
+  ///
+  /// Returns whether there was a foreground service to update.
+  Future<bool> updateForegroundNotification(
+    ForegroundNotificationConfig config,
+  ) async => _methodChannel
+      .invokeMethod<bool>('updateForegroundNotification', config.toJson())
+      .then((value) => value ?? false);
+
   @override
   Future<bool> openAppSettings() async => _methodChannel
       .invokeMethod<bool>('openAppSettings')
