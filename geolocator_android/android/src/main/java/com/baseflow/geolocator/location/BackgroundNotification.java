@@ -7,6 +7,7 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Build;
 
 import androidx.annotation.NonNull;
@@ -43,12 +44,17 @@ public class BackgroundNotification {
     }
 
     @SuppressLint("UnspecifiedImmutableFlag")
-    private PendingIntent buildBringToFrontIntent() {
+    private PendingIntent buildBringToFrontIntent(@Nullable String openUri) {
         Intent intent = context.getPackageManager()
                 .getLaunchIntentForPackage(context.getPackageName());
 
         if (intent != null) {
             intent.setPackage(null);
+            // The app can tell a tap on the notification from a tap on its icon:
+            // Flutter hands the intent's data to the router as a deep link.
+            if (openUri != null) {
+                intent.setData(Uri.parse(openUri));
+            }
             intent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
             int flags = PendingIntent.FLAG_UPDATE_CURRENT;
             if (Build.VERSION.SDK_INT > Build.VERSION_CODES.M) {
@@ -86,7 +92,7 @@ public class BackgroundNotification {
                 .setContentTitle(options.getNotificationTitle())
                 .setSmallIcon(iconId)
                 .setContentText(options.getNotificationText())
-                .setContentIntent(buildBringToFrontIntent())
+                .setContentIntent(buildBringToFrontIntent(options.getOpenUri()))
                 .setOngoing(options.isSetOngoing());
 
         @Nullable final Integer notificationColor = options.getColor();

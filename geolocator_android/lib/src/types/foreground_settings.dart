@@ -59,6 +59,7 @@ class ForegroundNotificationConfig {
     this.enableWakeLock = false,
     this.setOngoing = false,
     this.color,
+    this.openUri,
   });
 
   /// The title used for the foreground service notification.
@@ -109,6 +110,15 @@ class ForegroundNotificationConfig {
   /// If this color is null, a system default color is used.
   final Color? color;
 
+  /// The URI set as the data of the intent that opens the app when the
+  /// notification is tapped.
+  ///
+  /// With Flutter's deep linking enabled, the app's router receives it like
+  /// any other deep link, so a tap on the notification can open a specific
+  /// screen instead of just bringing the app to the front. When null, the
+  /// notification opens the app as its launcher icon does.
+  final String? openUri;
+
   /// Returns a JSON representation of this class.
   Map<String, dynamic> toJson() {
     return {
@@ -120,6 +130,7 @@ class ForegroundNotificationConfig {
       'notificationChannelName': notificationChannelName,
       'setOngoing': setOngoing,
       'color': color?.toARGB32(),
+      'openUri': openUri,
     };
   }
 }

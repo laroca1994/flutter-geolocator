@@ -21,6 +21,8 @@ public class ForegroundNotificationOptions {
     private final boolean setOngoing;
     @Nullable
     private final Integer color;
+    @Nullable
+    private final String openUri;
 
 
     public static ForegroundNotificationOptions parseArguments(@Nullable  Map<String, Object> arguments) {
@@ -41,6 +43,7 @@ public class ForegroundNotificationOptions {
     if (colorObject != null) {
         color = ((Number) colorObject).intValue();
     }
+    final String openUri = (String) arguments.get("openUri");
 
     return new ForegroundNotificationOptions(
             notificationTitle,
@@ -50,7 +53,8 @@ public class ForegroundNotificationOptions {
             enableWifiLock,
             enableWakeLock,
             setOngoing,
-            color);
+            color,
+            openUri);
   }
 
     private ForegroundNotificationOptions(
@@ -61,7 +65,8 @@ public class ForegroundNotificationOptions {
         boolean enableWifiLock,
         boolean enableWakeLock,
         boolean setOngoing,
-        @Nullable Integer color) {
+        @Nullable Integer color,
+        @Nullable String openUri) {
         this.notificationTitle = notificationTitle;
         this.notificationText = notificationText;
         this.notificationChannelName = notificationChannelName;
@@ -70,6 +75,7 @@ public class ForegroundNotificationOptions {
         this.enableWakeLock = enableWakeLock;
         this.setOngoing = setOngoing;
         this.color = color;
+        this.openUri = openUri;
     }
 
     @NonNull
@@ -106,5 +112,10 @@ public class ForegroundNotificationOptions {
 
     @Nullable public Integer getColor() {
         return color;
+    }
+
+    /** The URI set as the data of the intent that opens the app on tap, if any. */
+    @Nullable public String getOpenUri() {
+        return openUri;
     }
 }

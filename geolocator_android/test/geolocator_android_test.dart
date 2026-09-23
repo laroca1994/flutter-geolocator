@@ -1453,6 +1453,7 @@ void main() {
             notificationText: 'text',
             notificationTitle: 'title',
             setOngoing: true,
+            openUri: 'example://app/path',
           ),
         );
 
@@ -1508,6 +1509,10 @@ void main() {
         expect(
           jsonMap['foregroundNotificationConfig']['setOngoing'],
           settings.foregroundNotificationConfig!.setOngoing,
+        );
+        expect(
+          jsonMap['foregroundNotificationConfig']['openUri'],
+          settings.foregroundNotificationConfig!.openUri,
         );
         expect(
           jsonMap['foregroundNotificationConfig']['color'],
