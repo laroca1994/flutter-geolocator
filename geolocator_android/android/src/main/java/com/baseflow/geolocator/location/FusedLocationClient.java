@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.IntentSender;
 import android.location.Location;
+import android.location.LocationManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Looper;
@@ -44,6 +45,12 @@ class FusedLocationClient implements LocationClient {
 
   @Nullable private ErrorCallback errorCallback;
   @Nullable private PositionChangedCallback positionChangedCallback;
+
+  /** Whether updates are wanted: true from {@code startPositionUpdates} until stopped. */
+  private boolean started = false;
+
+  /** Whether the updates were already requested, so they are never requested twice. */
+  private boolean updatesRequested = false;
 
   public FusedLocationClient(@NonNull Context context, @Nullable LocationOptions locationOptions) {
     this.context = context;
@@ -151,12 +158,44 @@ class FusedLocationClient implements LocationClient {
     return random.nextInt(1 << 16);
   }
 
+  /**
+   * Requests the updates, unless they were already requested or are no longer wanted.
+   *
+   * <p>Both the settings check and its dialog answer asynchronously, so the answer may arrive after
+   * {@link #stopPositionUpdates()}; a request made then would never be removed.
+   */
   @SuppressLint("MissingPermission")
-  private void requestPositionUpdates(LocationOptions locationOptions) {
+  private void requestPositionUpdates(@Nullable LocationOptions locationOptions) {
+    if (!started || updatesRequested) {
+      return;
+    }
+    updatesRequested = true;
+
     LocationRequest locationRequest = buildLocationRequest(locationOptions);
     this.nmeaClient.start();
     fusedLocationProviderClient.requestLocationUpdates(
         locationRequest, locationCallback, Looper.getMainLooper());
+  }
+
+  private boolean isGpsEnabled() {
+    LocationManager locationManager =
+        (LocationManager) context.getSystemService(Context.LOCATION_SERVICE);
+    return locationManager != null
+        && locationManager.isProviderEnabled(LocationManager.GPS_PROVIDER);
+  }
+
+  /**
+   * Handles location settings that stay below what was asked for.
+   *
+   * <p>Google Play Services also reports this when only Wi-Fi scanning is off. The GPS can deliver
+   * positions on its own, so the location services only count as disabled when it is off too.
+   */
+  private void requestPositionUpdatesOrFail(@NonNull ErrorCallback errorCallback) {
+    if (isGpsEnabled()) {
+      requestPositionUpdates(this.locationOptions);
+    } else {
+      errorCallback.onError(ErrorCodes.locationServicesDisabled);
+    }
   }
 
   @Override
@@ -200,7 +239,7 @@ class FusedLocationClient implements LocationClient {
   }
 
   public boolean onActivityResult(int requestCode, int resultCode) {
-    if (requestCode == activityRequestCode) {
+    if (requestCode == activityRequestCode && started) {
       if (resultCode == Activity.RESULT_OK) {
         if (this.locationOptions == null
             || this.positionChangedCallback == null
@@ -213,7 +252,7 @@ class FusedLocationClient implements LocationClient {
         return true;
       } else {
         if (errorCallback != null) {
-          errorCallback.onError(ErrorCodes.locationServicesDisabled);
+          requestPositionUpdatesOrFail(errorCallback);
         }
       }
     }
@@ -229,6 +268,7 @@ class FusedLocationClient implements LocationClient {
 
     this.positionChangedCallback = positionChangedCallback;
     this.errorCallback = errorCallback;
+    this.started = true;
 
     LocationRequest locationRequest = buildLocationRequest(this.locationOptions);
     LocationSettingsRequest settingsRequest = buildLocationSettingsRequest(locationRequest);
@@ -240,26 +280,31 @@ class FusedLocationClient implements LocationClient {
             locationSettingsResponse -> requestPositionUpdates(this.locationOptions))
         .addOnFailureListener(
             e -> {
-              if (e instanceof ResolvableApiException) {
-                // When we don't have an activity return an error code explaining the
-                // location services are not enabled
-                if (activity == null) {
-                  errorCallback.onError(ErrorCodes.locationServicesDisabled);
-                  return;
-                }
+              if (!started) {
+                return;
+              }
 
+              if (e instanceof ResolvableApiException) {
                 ResolvableApiException rae = (ResolvableApiException) e;
                 int statusCode = rae.getStatusCode();
-                if (statusCode == LocationSettingsStatusCodes.RESOLUTION_REQUIRED) {
+                // Without an activity the dialog can't be shown.
+                if (activity != null
+                    && statusCode == LocationSettingsStatusCodes.RESOLUTION_REQUIRED) {
+                  // Don't make the positions wait for the answer when the GPS can already
+                  // deliver them.
+                  if (isGpsEnabled()) {
+                    requestPositionUpdates(this.locationOptions);
+                  }
+
                   try {
                     // Show the dialog by calling startResolutionForResult(), and check the
                     // result in onActivityResult().
                     rae.startResolutionForResult(activity, activityRequestCode);
                   } catch (IntentSender.SendIntentException sie) {
-                    errorCallback.onError(ErrorCodes.locationServicesDisabled);
+                    requestPositionUpdatesOrFail(errorCallback);
                   }
                 } else {
-                  errorCallback.onError(ErrorCodes.locationServicesDisabled);
+                  requestPositionUpdatesOrFail(errorCallback);
                 }
               } else {
                 ApiException ae = (ApiException) e;
@@ -276,6 +321,8 @@ class FusedLocationClient implements LocationClient {
   }
 
   public void stopPositionUpdates() {
+    this.started = false;
+    this.updatesRequested = false;
     this.nmeaClient.stop();
     fusedLocationProviderClient.removeLocationUpdates(locationCallback);
   }
